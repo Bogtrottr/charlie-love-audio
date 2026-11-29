@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>CHARLIE LOVE AUDIO</title>
+
+    <!-- Load Tailwind CSS -->
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Load Inter & JetBrains Mono -->
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+    
+
+    <script>
+
+        tailwind.config = {
+
+            theme: {
+
+                extend: {
+
+                    fontFamily: {
+
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Helvetica Neue', 'sans-serif'],
+
+                        mono: ['JetBrains Mono', 'SF Mono', 'monospace'],
+
+                    }
+
+                }
+
+            }
+
+        }
+
+    </script>
+
+
+
+    <style>
+
+        html, body {
+
+            background-color: #000000;
+
+            color: #ffffff;
+
+            -webkit-font-smoothing: antialiased;
+
+            -moz-osx-font-smoothing: grayscale;
+
+        }
+
+
+
+        /* Crisp flat studio button styling */
+
+        .track-btn {
+
+            background-color: #000000;
+
+            border: 1px solid #222222;
+
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+
+        }
+
+
+
+        .track-btn:hover {
+
+            background-color: #0d0d0d;
+
+            border-color: #444444;
+
+        }
+
+
+
+        .track-btn.is-playing {
+
+            background-color: #0a0a0a;
+
+            border-color: #ffffff;
+
+        }
+
+    </style>
+
+</head>
+
+<body class="bg-black text-white min-h-screen flex flex-col items-center justify-center px-5 py-12 selection:bg-white selection:text-black">
+
+
+
+    <!-- Main Container -->
+
+    <main class="w-full max-w-[440px] mx-auto flex flex-col">
+
+        
+
+        <!-- Header -->
+
+        <header class="mb-10">
+
+            <h1 class="text-sm font-semibold tracking-[0.22em] uppercase text-white">
+
+                CHARLIE LOVE AUDIO
+
+            </h1>
+
+            <p class="text-xs font-mono text-[#777777] mt-1.5">
+
+                Mixing &amp; Mastering Demos
+
+            </p>
+
+        </header>
+
+
+
+        <!-- Track List -->
+
+        <section id="track-list" class="w-full flex flex-col gap-3" aria-label="Audio Demos">
+
+            <!-- Tracks rendered via JS -->
+
+        </section>
+
+
+
+        <!-- Subtle Preview Status (Hidden once real WAVs load) -->
+
+        <div id="status-banner" class="mt-6 opacity-0 transition-opacity duration-200 pointer-events-none">
+
+            <p id="status-text" class="text-[11px] font-mono text-[#666666]"></p>
+
+        </div>
+
+
+
+    </main>
+
+
+
+    <script>
+
+        /**
+
+         * TRACK CONFIGURATION
+
+         * Ensure your uploaded files in GitHub match these exact names.
+
+         */
+
+        const TRACKS = [
+
+            {
+
+                id: 'track-1',
+
+                number: '01',
+
+                title: 'So Much More',
+
+                file: 'clairo inspired mastering2.wav',
+
+                fallbackNotes: [261.63, 329.63, 392.00, 493.88]
+
+            },
+
+            {
+
+                id: 'track-2',
+
+                number: '02',
+
+                title: 'Someone Someday',
+
+                file: 'Christmas song2.wav',
+
+                fallbackNotes: [293.66, 349.23, 440.00, 523.25]
+
+            },
+
+            {
+
+                id: 'track-3',
+
+                number: '03',
+
+                title: 'We Broke Our Hearts For You',
+
+                file: 'we broke our hearts for you - mastered - 2.wav',
+
+                fallbackNotes: [220.00, 261.63, 329.63, 392.00]
+
+            }
+
+        ];
+
+
+
+        let activeTrackId = null;
+
+        let currentAudio = null;
+
+        let fallbackInterval = null;
+
+        let audioCtx = null;
+
+        let activeOscillators = [];
+
+        let fallbackProgress = 0;
+
+
+
+        const trackListEl = document.getElementById('track-list');
+
+        const statusBannerEl = document.getElementById('status-banner');
+
+        const statusTextEl = document.getElementById('status-text');
+
+
+
+        /**
+
+         * Render minimal hairline track rows
+
+         */
+
+        function renderTracks() {
+
+            trackListEl.innerHTML = TRACKS.map(track => `
+
+                <button 
+
+                    id="btn-${track.id}"
+
+                    data-track-id="${track.id}"
+
+                    type="button"
+
+                    class="track-btn w-full text-left rounded-[4px] px-4 py-4 relative overflow-hidden focus:outline-none cursor-pointer group"
+
+                    aria-pressed="false"
+
+                >
+
+                    <div class="flex items-center justify-between gap-4 pointer-events-none">
+
+                        
+
+                        <!-- Left: Number, Play/Stop Icon & Title -->
+
+                        <div class="flex items-center gap-3.5 min-w-0">
+
+                            <span id="num-${track.id}" class="text-xs font-mono text-[#777777] w-5 shrink-0">
+
+                                ${track.number}
+
+                            </span>
+
+
+
+                            <!-- Minimal Play / Stop Indicator -->
+
+                            <div class="w-4 h-4 flex items-center justify-center shrink-0">
+
+                                <svg id="play-icon-${track.id}" class="w-3 h-3 text-[#777777] group-hover:text-white transition-colors" viewBox="0 0 12 12" fill="currentColor">
+
+                                    <polygon points="2,1 11,6 2,11" />
+
+                                </svg>
+
+                                <svg id="stop-icon-${track.id}" class="w-2.5 h-2.5 text-white hidden" viewBox="0 0 10 10" fill="currentColor">
+
+                                    <rect width="10" height="10" />
+
+                                </svg>
+
+                            </div>
+
+
+
+                            <span id="title-${track.id}" class="text-sm font-medium text-neutral-200 group-hover:text-white truncate transition-colors">
+
+                                ${track.title}
+
+                            </span>
+
+                        </div>
+
+
+
+                        <!-- Right: Monospace Timer -->
+
+                        <span id="timer-${track.id}" class="text-xs font-mono text-[#777777] shrink-0 tabular-nums">
+
+                            0:30
+
+                        </span>
+
+                    </div>
+
+
+
+                    <!-- 1px Bottom Progress Line -->
+
+                    <div class="absolute bottom-0 left-0 right-0 h-[2px] bg-transparent pointer-events-none">
+
+                        <div id="progress-${track.id}" class="h-full w-0 bg-white transition-all duration-100 ease-linear"></div>
+
+                    </div>
+
+                </button>
+
+            `).join('');
+
+        }
+
+
+
+        /**
+
+         * Single delegated click handler for reliable toggle
+
+         */
+
+        trackListEl.addEventListener('click', (e) => {
+
+            const btn = e.target.closest('button[data-track-id]');
+
+            if (!btn) return;
+
+            
+
+            const trackId = btn.getAttribute('data-track-id');
+
+            if (activeTrackId === trackId) {
+
+                stopAllAudio();
+
+            } else {
+
+                stopAllAudio();
+
+                playTrack(trackId);
+
+            }
+
+        });
+
+
+
+        /**
+
+         * Format seconds into M:SS
+
+         */
+
+        function formatTime(seconds) {
+
+            const s = Math.max(0, Math.floor(seconds));
+
+            const mins = Math.floor(s / 60);
+
+            const secs = s % 60;
+
+            return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+
+        }
+
+
+
+        /**
+
+         * Play selected audio file
+
+         */
+
+        function playTrack(trackId) {
+
+            const track = TRACKS.find(t => t.id === trackId);
+
+            if (!track) return;
+
+
+
+            activeTrackId = trackId;
+
+            setButtonPlayingUI(trackId, true);
+
+
+
+            const audio = new Audio(encodeURI(track.file));
+
+            currentAudio = audio;
+
+
+
+            audio.addEventListener('timeupdate', () => {
+
+                if (activeTrackId !== trackId) return;
+
+                const duration = audio.duration && !isNaN(audio.duration) ? audio.duration : 30;
+
+                const percent = Math.min((audio.currentTime / duration) * 100, 100);
+
+                updateProgressBar(trackId, percent);
+
+
+
+                const timerEl = document.getElementById(`timer-${trackId}`);
+
+                if (timerEl) {
+
+                    timerEl.textContent = `${formatTime(audio.currentTime)} / ${formatTime(duration)}`;
+
+                }
+
+            });
+
+
+
+            audio.addEventListener('ended', () => {
+
+                if (activeTrackId === trackId) {
+
+                    stopAllAudio();
+
+                }
+
+            });
+
+
+
+            audio.addEventListener('error', () => {
+
+                if (activeTrackId === trackId) {
+
+                    startSynthFallback(track);
+
+                }
+
+            });
+
+
+
+            const playPromise = audio.play();
+
+            if (playPromise !== undefined) {
+
+                playPromise.catch(err => {
+
+                    if (activeTrackId === trackId && err.name !== 'AbortError') {
+
+                        startSynthFallback(track);
+
+                    }
+
+                });
+
+            }
+
+        }
+
+
+
+        /**
+
+         * Immediately stop all audio, oscillators, and reset UI
+
+         */
+
+        function stopAllAudio() {
+
+            activeTrackId = null;
+
+
+
+            if (currentAudio) {
+
+                currentAudio.pause();
+
+                currentAudio.removeAttribute('src');
+
+                currentAudio.load();
+
+                currentAudio = null;
+
+            }
+
+
+
+            if (fallbackInterval) {
+
+                clearInterval(fallbackInterval);
+
+                fallbackInterval = null;
+
+            }
+
+
+
+            if (activeOscillators.length > 0) {
+
+                activeOscillators.forEach(osc => {
+
+                    try {
+
+                        osc.stop();
+
+                        osc.disconnect();
+
+                    } catch (e) {}
+
+                });
+
+                activeOscillators = [];
+
+            }
+
+
+
+            if (audioCtx) {
+
+                audioCtx.close().catch(() => {});
+
+                audioCtx = null;
+
+            }
+
+
+
+            TRACKS.forEach(track => {
+
+                setButtonPlayingUI(track.id, false);
+
+                updateProgressBar(track.id, 0);
+
+                const timerEl = document.getElementById(`timer-${track.id}`);
+
+                if (timerEl) timerEl.textContent = '0:30';
+
+            });
+
+
+
+            statusBannerEl.classList.add('opacity-0');
+
+        }
+
+
+
+        /**
+
+         * Toggle active/inactive visual state
+
+         */
+
+        function setButtonPlayingUI(trackId, isPlaying) {
+
+            const btn = document.getElementById(`btn-${trackId}`);
+
+            const playIcon = document.getElementById(`play-icon-${trackId}`);
+
+            const stopIcon = document.getElementById(`stop-icon-${trackId}`);
+
+            const numEl = document.getElementById(`num-${trackId}`);
+
+            const titleEl = document.getElementById(`title-${trackId}`);
+
+            const timerEl = document.getElementById(`timer-${trackId}`);
+
+
+
+            if (!btn) return;
+
+            btn.setAttribute('aria-pressed', isPlaying ? 'true' : 'false');
+
+
+
+            if (isPlaying) {
+
+                btn.classList.add('is-playing');
+
+                playIcon.classList.add('hidden');
+
+                stopIcon.classList.remove('hidden');
+
+                numEl.classList.replace('text-[#777777]', 'text-white');
+
+                titleEl.classList.replace('text-neutral-200', 'text-white');
+
+                timerEl.classList.replace('text-[#777777]', 'text-white');
+
+                timerEl.textContent = '0:00 / 0:30';
+
+            } else {
+
+                btn.classList.remove('is-playing');
+
+                playIcon.classList.remove('hidden');
+
+                stopIcon.classList.add('hidden');
+
+                numEl.classList.replace('text-white', 'text-[#777777]');
+
+                titleEl.classList.replace('text-white', 'text-neutral-200');
+
+                timerEl.classList.replace('text-white', 'text-[#777777]');
+
+            }
+
+        }
+
+
+
+        function updateProgressBar(trackId, percent) {
+
+            const bar = document.getElementById(`progress-${trackId}`);
+
+            if (bar) bar.style.width = `${percent}%`;
+
+        }
+
+
+
+        /**
+
+         * Clean fallback tone if local WAV files aren't uploaded yet
+
+         */
+
+        function startSynthFallback(track) {
+
+            try {
+
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+
+                audioCtx = new AudioContextClass();
+
+
+
+                const masterGain = audioCtx.createGain();
+
+                masterGain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+
+                masterGain.gain.exponentialRampToValueAtTime(0.06, audioCtx.currentTime + 0.4);
+
+                masterGain.connect(audioCtx.destination);
+
+
+
+                activeOscillators = [];
+
+                track.fallbackNotes.forEach((freq, idx) => {
+
+                    const osc = audioCtx.createOscillator();
+
+                    osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+
+                    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+                    osc.connect(masterGain);
+
+                    osc.start();
+
+                    activeOscillators.push(osc);
+
+                });
+
+
+
+                statusTextEl.textContent = `Preview tone — upload "${track.file}" to play track`;
+
+                statusBannerEl.classList.remove('opacity-0');
+
+
+
+                fallbackProgress = 0;
+
+                const totalDuration = 30;
+
+                const stepMs = 100;
+
+
+
+                fallbackInterval = setInterval(() => {
+
+                    if (activeTrackId !== track.id) {
+
+                        clearInterval(fallbackInterval);
+
+                        return;
+
+                    }
+
+
+
+                    fallbackProgress += stepMs / 1000;
+
+                    const percent = Math.min((fallbackProgress / totalDuration) * 100, 100);
+
+                    updateProgressBar(track.id, percent);
+
+
+
+                    const timerEl = document.getElementById(`timer-${track.id}`);
+
+                    if (timerEl) {
+
+                        timerEl.textContent = `${formatTime(fallbackProgress)} / 0:30`;
+
+                    }
+
+
+
+                    if (fallbackProgress >= totalDuration) {
+
+                        stopAllAudio();
+
+                    }
+
+                }, stepMs);
+
+            } catch (e) {
+
+                console.warn('Web Audio preview unavailable:', e);
+
+            }
+
+        }
+
+
+
+        renderTracks();
+
+    </script>
+
+</body>
+
+</html>
